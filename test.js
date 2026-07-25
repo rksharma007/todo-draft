@@ -96,6 +96,32 @@ describe('GET /api/todos/:id', () => {
   });
 });
 
+describe('DELETE /api/todos/:id', () => {
+  it('deletes an existing todo and removes it from subsequent reads', async () => {
+    const created = await createTodo('Delete me');
+    const deleted = await request(app).delete(`/api/todos/${created.id}`);
+    expect(deleted.status).toBe(204);
+    expect(deleted.text).toBe('');
+
+    const fetched = await request(app).get(`/api/todos/${created.id}`);
+    expect(fetched.status).toBe(404);
+
+    const listed = await request(app).get('/api/todos');
+    expect(listed.body.data.some((todo) => todo.id === created.id)).toBe(false);
+  });
+
+  it('returns the existing 404 error shape for an unknown id', async () => {
+    const res = await request(app).delete('/api/todos/missing');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: {
+        message: 'Todo "missing" not found',
+        status: 404,
+      },
+    });
+  });
+});
+
 describe('PUT/PATCH /api/todos/:id', () => {
   it('updates the title', async () => {
     const created = await createTodo('Old');
@@ -159,6 +185,14 @@ describe('TodoStore', () => {
     expect(updated.completed).toBe(true);
     expect(updated.title).toBe('Original');
     expect(s.update('missing', { title: 'x' })).toBeNull();
+  });
+
+  it('deletes existing todos and returns null for missing IDs', () => {
+    const todo = s.create({ title: 'Delete me' });
+    expect(s.delete(todo.id)).toEqual(todo);
+    expect(s.get(todo.id)).toBeNull();
+    expect(s.list().map((item) => item.id)).not.toContain(todo.id);
+    expect(s.delete('missing')).toBeNull();
   });
 
   it('clears all todos', () => {
