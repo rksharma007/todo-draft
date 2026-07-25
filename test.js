@@ -13,6 +13,29 @@ async function createTodo(title = 'Write tests', completed) {
 
 beforeEach(() => store.clear());
 
+describe('static frontend', () => {
+  it('serves the todo UI at the root', async () => {
+    const res = await request(app).get('/');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('id="todo-form"');
+    expect(res.text).toContain('href="/styles.css"');
+    expect(res.text).toContain('src="/app.js"');
+  });
+
+  it('serves frontend stylesheet and script assets', async () => {
+    const css = await request(app).get('/styles.css');
+    expect(css.status).toBe(200);
+    expect(css.headers['content-type']).toMatch(/text\/css/);
+    expect(css.text).toContain('.todo.completed');
+
+    const script = await request(app).get('/app.js');
+    expect(script.status).toBe(200);
+    expect(script.headers['content-type']).toMatch(/javascript/);
+    expect(script.text).toContain("'/api/todos'");
+  });
+});
+
 describe('GET /health', () => {
   it('reports service health', async () => {
     const res = await request(app).get('/health');
