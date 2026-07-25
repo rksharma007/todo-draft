@@ -18,12 +18,13 @@ class TodoStore {
     return this._todos.get(id) || null;
   }
 
-  create({ title, completed = false }) {
+  create({ title, completed = false, reminderAt = null }) {
     const now = new Date().toISOString();
     const todo = {
       id: randomUUID(),
       title,
       completed: Boolean(completed),
+      reminderAt,
       createdAt: now,
       updatedAt: now,
     };
@@ -38,6 +39,7 @@ class TodoStore {
       ...existing,
       ...('title' in changes ? { title: changes.title } : {}),
       ...('completed' in changes ? { completed: Boolean(changes.completed) } : {}),
+      ...('reminderAt' in changes ? { reminderAt: changes.reminderAt } : {}),
       updatedAt: new Date().toISOString(),
     };
     this._todos.set(id, updated);
@@ -76,21 +78,49 @@ function validateTitle(title) {
   }
 }
 
+function validateReminderAt(reminderAt) {
+  if (reminderAt === null) return;
+  if (typeof reminderAt !== 'string') {
+    throw new ApiError(400, '"reminderAt" must be a valid ISO 8601 UTC timestamp or null');
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/.exec(reminderAt);
+  if (!match) {
+    throw new ApiError(400, '"reminderAt" must be a valid ISO 8601 UTC timestamp or null');
+  }
+
+  const [, year, month, day, hour, minute, second] = match.map(Number);
+  const date = new Date(reminderAt);
+  if (Number.isNaN(date.getTime())
+    || date.getUTCFullYear() !== year
+    || date.getUTCMonth() + 1 !== month
+    || date.getUTCDate() !== day
+    || date.getUTCHours() !== hour
+    || date.getUTCMinutes() !== minute
+    || date.getUTCSeconds() !== second) {
+    throw new ApiError(400, '"reminderAt" must be a valid ISO 8601 UTC timestamp or null');
+  }
+}
+
 function validateCreate(body = {}) {
   validateTitle(body.title);
   if (body.completed !== undefined && typeof body.completed !== 'boolean') {
     throw new ApiError(400, '"completed" must be a boolean');
   }
+  const reminderAt = body.reminderAt === undefined ? null : body.reminderAt;
+  validateReminderAt(reminderAt);
   return {
     title: body.title.trim(),
     completed: body.completed === undefined ? false : body.completed,
+    reminderAt,
   };
 }
 
 function validateUpdate(body = {}) {
   const hasTitle = body.title !== undefined;
   const hasCompleted = body.completed !== undefined;
-  if (!hasTitle && !hasCompleted) {
+  const hasReminderAt = Object.prototype.hasOwnProperty.call(body, 'reminderAt');
+  if (!hasTitle && !hasCompleted && !hasReminderAt) {
     throw new ApiError(400, 'Provide at least one of "title" or "completed" to update');
   }
   const changes = {};
@@ -103,6 +133,10 @@ function validateUpdate(body = {}) {
       throw new ApiError(400, '"completed" must be a boolean');
     }
     changes.completed = body.completed;
+  }
+  if (hasReminderAt) {
+    validateReminderAt(body.reminderAt);
+    changes.reminderAt = body.reminderAt;
   }
   return changes;
 }

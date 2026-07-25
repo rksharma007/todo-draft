@@ -5,8 +5,9 @@ const { createApp, store, TodoStore } = require('./api');
 
 const app = createApp();
 
-async function createTodo(title = 'Write tests', completed) {
+async function createTodo(title = 'Write tests', completed, reminderAt) {
   const body = completed === undefined ? { title } : { title, completed };
+  if (reminderAt !== undefined) body.reminderAt = reminderAt;
   const res = await request(app).post('/api/todos').send(body);
   return res.body.data;
 }
@@ -37,11 +38,14 @@ describe('GET /api/todos', () => {
     expect(res.body).toEqual({ data: [] });
   });
 
-  it('returns todos newest first', async () => {
+  it('returns todos newest first with their reminders', async () => {
     const first = await createTodo('First');
-    const second = await createTodo('Second');
+    const reminderAt = '2026-07-25T12:30:00.000Z';
+    const second = await createTodo('Second', undefined, reminderAt);
     const res = await request(app).get('/api/todos');
     expect(res.body.data.map((t) => t.id)).toEqual([second.id, first.id]);
+    expect(res.body.data[0].reminderAt).toBe(reminderAt);
+    expect(res.body.data[1].reminderAt).toBeNull();
   });
 });
 
@@ -49,8 +53,15 @@ describe('POST /api/todos', () => {
   it('creates a todo with defaults', async () => {
     const res = await request(app).post('/api/todos').send({ title: 'Buy milk' });
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({ title: 'Buy milk', completed: false });
+    expect(res.body.data).toMatchObject({ title: 'Buy milk', completed: false, reminderAt: null });
     expect(res.body.data.id).toEqual(expect.any(String));
+  });
+
+  it('accepts a UTC reminder timestamp', async () => {
+    const reminderAt = '2026-07-25T12:30:00.000Z';
+    const res = await request(app).post('/api/todos').send({ title: 'Buy milk', reminderAt });
+    expect(res.status).toBe(201);
+    expect(res.body.data.reminderAt).toBe(reminderAt);
   });
 
   it('trims title whitespace', async () => {
@@ -92,11 +103,13 @@ describe('POST /api/todos', () => {
 });
 
 describe('GET /api/todos/:id', () => {
-  it('returns a single todo', async () => {
-    const created = await createTodo('Find me');
+  it('returns a single todo and its reminder', async () => {
+    const reminderAt = '2026-07-25T12:30:00.000Z';
+    const created = await createTodo('Find me', undefined, reminderAt);
     const res = await request(app).get(`/api/todos/${created.id}`);
     expect(res.status).toBe(200);
     expect(res.body.data.id).toBe(created.id);
+    expect(res.body.data.reminderAt).toBe(reminderAt);
   });
 
   it('returns 404 for unknown id', async () => {
@@ -129,6 +142,20 @@ describe('DELETE /api/todos/:id', () => {
 });
 
 describe('PUT/PATCH /api/todos/:id', () => {
+  it('sets, replaces, clears, and preserves reminders with PUT/PATCH', async () => {
+    const created = await createTodo('Remind me');
+    const first = '2026-07-25T12:30:00.000Z';
+    const second = '2026-07-26T12:30:00.000Z';
+    const set = await request(app).patch(`/api/todos/${created.id}`).send({ reminderAt: first });
+    expect(set.body.data.reminderAt).toBe(first);
+    const replaced = await request(app).put(`/api/todos/${created.id}`).send({ reminderAt: second });
+    expect(replaced.body.data.reminderAt).toBe(second);
+    const unchanged = await request(app).patch(`/api/todos/${created.id}`).send({ title: 'Still remind me' });
+    expect(unchanged.body.data.reminderAt).toBe(second);
+    const cleared = await request(app).put(`/api/todos/${created.id}`).send({ reminderAt: null });
+    expect(cleared.body.data.reminderAt).toBeNull();
+  });
+
   it('updates the title', async () => {
     const created = await createTodo('Old');
     const res = await request(app)
@@ -149,6 +176,25 @@ describe('PUT/PATCH /api/todos/:id', () => {
     const created = await createTodo('No changes');
     const res = await request(app).patch(`/api/todos/${created.id}`).send({});
     expect(res.status).toBe(400);
+  });
+
+  it('returns the required error for invalid reminder values on create and update', async () => {
+    const invalidValues = ['not-a-date', 42, '2026-07-25T12:30:00+00:00', '2026-02-30T12:30:00Z'];
+    const expected = {
+      error: {
+        message: '"reminderAt" must be a valid ISO 8601 UTC timestamp or null',
+        status: 400,
+      },
+    };
+    const created = await createTodo('Valid todo');
+    for (const reminderAt of invalidValues) {
+      const create = await request(app).post('/api/todos').send({ title: 'Invalid', reminderAt });
+      expect(create.status).toBe(400);
+      expect(create.body).toEqual(expected);
+      const update = await request(app).patch(`/api/todos/${created.id}`).send({ reminderAt });
+      expect(update.status).toBe(400);
+      expect(update.body).toEqual(expected);
+    }
   });
 
   it('returns 404 for unknown id', async () => {
@@ -175,6 +221,7 @@ describe('TodoStore', () => {
     const todo = s.create({ title: 'Test' });
     expect(todo.id).toEqual(expect.any(String));
     expect(todo.completed).toBe(false);
+    expect(todo.reminderAt).toBeNull();
   });
 
   it('lists newest first', () => {
@@ -187,9 +234,13 @@ describe('TodoStore', () => {
     const todo = s.create({ title: 'Original' });
     expect(s.get(todo.id)).toEqual(todo);
     expect(s.get('missing')).toBeNull();
-    const updated = s.update(todo.id, { completed: true });
+    const reminderAt = '2026-07-25T12:30:00.000Z';
+    const updated = s.update(todo.id, { completed: true, reminderAt });
     expect(updated.completed).toBe(true);
     expect(updated.title).toBe('Original');
+    expect(updated.reminderAt).toBe(reminderAt);
+    expect(s.update(todo.id, { title: 'Renamed' }).reminderAt).toBe(reminderAt);
+    expect(s.update(todo.id, { reminderAt: null }).reminderAt).toBeNull();
     expect(s.update('missing', { title: 'x' })).toBeNull();
   });
 
