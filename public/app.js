@@ -3,6 +3,7 @@
 
   const form = document.querySelector('#create-form');
   const titleInput = document.querySelector('#new-title');
+  const reminderInput = document.querySelector('#new-reminder-at');
   const list = document.querySelector('#todo-list');
   const error = document.querySelector('#error');
   const status = document.querySelector('#status');
@@ -38,6 +39,18 @@
     return response.status === 204 ? null : response.json();
   }
 
+  function localDateTimeToUtc(value) {
+    return new Date(value).toISOString();
+  }
+
+  function utcToLocalDateTime(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    const pad = (number) => String(number).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+      + `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
   function render(todos) {
     list.replaceChildren();
     if (todos.length === 0) {
@@ -66,12 +79,21 @@
         if (title.value !== todo.title) updateTodo(todo.id, { title: title.value });
       });
 
+      const reminder = document.createElement('input');
+      reminder.type = 'datetime-local';
+      reminder.value = utcToLocalDateTime(todo.reminderAt);
+      reminder.setAttribute('aria-label', `Reminder for ${todo.title}`);
+      reminder.addEventListener('change', () => {
+        const reminderAt = reminder.value ? localDateTimeToUtc(reminder.value) : null;
+        updateTodo(todo.id, { reminderAt });
+      });
+
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.textContent = 'Delete';
       remove.addEventListener('click', () => deleteTodo(todo.id));
 
-      item.append(toggle, title, remove);
+      item.append(toggle, title, reminder, remove);
       list.append(item);
     });
   }
@@ -109,13 +131,17 @@
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const title = titleInput.value;
+    const reminderAt = reminderInput.value ? localDateTimeToUtc(reminderInput.value) : undefined;
     perform(async () => {
+      const body = { title };
+      if (reminderAt) body.reminderAt = reminderAt;
       await api('/api/todos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title }),
+        body: JSON.stringify(body),
       });
       titleInput.value = '';
+      reminderInput.value = '';
     });
   });
 
