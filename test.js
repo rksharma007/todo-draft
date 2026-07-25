@@ -13,6 +13,15 @@ async function createTodo(title = 'Write tests', completed) {
 
 beforeEach(() => store.clear());
 
+describe('GET /', () => {
+  it('serves the frontend document', async () => {
+    const res = await request(app).get('/');
+    expect(res.status).toBe(200);
+    expect(res.type).toMatch(/html/);
+    expect(res.text).toContain('<title>Todo List</title>');
+  });
+});
+
 describe('GET /health', () => {
   it('reports service health', async () => {
     const res = await request(app).get('/health');
@@ -96,6 +105,29 @@ describe('GET /api/todos/:id', () => {
   });
 });
 
+describe('DELETE /api/todos/:id', () => {
+  it('deletes a todo with no response body and removes it from reads', async () => {
+    const created = await createTodo('Delete me');
+    const deleted = await request(app).delete(`/api/todos/${created.id}`);
+    expect(deleted.status).toBe(204);
+    expect(deleted.text).toBe('');
+
+    const list = await request(app).get('/api/todos');
+    expect(list.body.data.map((todo) => todo.id)).not.toContain(created.id);
+
+    const fetched = await request(app).get(`/api/todos/${created.id}`);
+    expect(fetched.status).toBe(404);
+  });
+
+  it('returns the established error for an unknown id', async () => {
+    const res = await request(app).delete('/api/todos/missing');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: { message: 'Todo "missing" not found', status: 404 },
+    });
+  });
+});
+
 describe('PUT/PATCH /api/todos/:id', () => {
   it('updates the title', async () => {
     const created = await createTodo('Old');
@@ -159,6 +191,14 @@ describe('TodoStore', () => {
     expect(updated.completed).toBe(true);
     expect(updated.title).toBe('Original');
     expect(s.update('missing', { title: 'x' })).toBeNull();
+  });
+
+  it('deletes existing todos and returns null for missing IDs', () => {
+    const todo = s.create({ title: 'Delete me' });
+    expect(s.delete(todo.id)).toEqual(todo);
+    expect(s.get(todo.id)).toBeNull();
+    expect(s.list()).toEqual([]);
+    expect(s.delete('missing')).toBeNull();
   });
 
   it('clears all todos', () => {

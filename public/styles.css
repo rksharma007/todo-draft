@@ -1,0 +1,13 @@
+:root { font-family: system-ui, sans-serif; color: #1f2937; background: #f3f4f6; }
+body { margin: 0; }
+.app { max-width: 42rem; margin: 3rem auto; padding: 2rem; background: #fff; border-radius: .5rem; box-shadow: 0 2px 10px #0002; }
+h1 { margin-top: 0; }
+.new-todo, .todo { display: flex; gap: .6rem; align-items: center; }
+input[type="text"], #new-title { flex: 1; padding: .55rem; border: 1px solid #9ca3af; border-radius: .25rem; }
+button { padding: .55rem .8rem; border: 0; border-radius: .25rem; background: #2563eb; color: #fff; cursor: pointer; }
+.todo button { background: #b91c1c; }
+.todo-list { padding: 0; list-style: none; }
+.todo { padding: .6rem 0; border-bottom: 1px solid #e5e7eb; }
+.todo.completed input[type="text"] { text-decoration: line-through; color: #6b7280; }
+.error { margin: 1rem 0; padding: .65rem; color: #991b1b; background: #fee2e2; border-radius: .25rem; }
+.status { min-height: 1.2rem; color: #4b5563; }
