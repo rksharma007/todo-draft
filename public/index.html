@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Today — Todo list</title>
+  <style>
+    :root { color-scheme: light; --ink:#172033; --muted:#64748b; --surface:#fff; --line:#e2e8f0; --accent:#4f46e5; --danger:#c2410c; --success:#047857; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:linear-gradient(135deg,#eef2ff,#f8fafc 48%,#ecfeff); color:var(--ink); font:16px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    main { width:min(720px,calc(100% - 32px)); margin:clamp(32px,8vh,88px) auto; }
+    .card { background:rgba(255,255,255,.94); border:1px solid rgba(226,232,240,.9); border-radius:20px; padding:clamp(20px,5vw,40px); box-shadow:0 22px 60px rgba(30,41,59,.12); }
+    h1 { margin:0; font-size:clamp(2rem,6vw,3rem); letter-spacing:-.05em; } .subtitle { color:var(--muted); margin:.4rem 0 1.75rem; }
+    form { display:flex; gap:.65rem; } input { min-width:0; flex:1; border:1px solid #cbd5e1; border-radius:10px; padding:.8rem .9rem; font:inherit; } input:focus { outline:3px solid #c7d2fe; border-color:var(--accent); }
+    button { border:0; border-radius:9px; padding:.7rem .9rem; font:inherit; font-weight:650; cursor:pointer; background:var(--accent); color:white; } button:hover:not(:disabled) { filter:brightness(.94); } button:disabled { opacity:.5; cursor:not-allowed; }
+    #feedback { min-height:1.5rem; margin:1rem 0 0; color:var(--success); font-weight:600; } #error { min-height:1.5rem; margin:.25rem 0 0; color:#b91c1c; font-weight:600; }
+    ul { padding:0; margin:1.25rem 0 0; list-style:none; } .todo { display:flex; align-items:center; gap:.75rem; padding:1rem 0; border-top:1px solid var(--line); } .todo:first-child { border-top:0; }
+    .toggle { width:1.2rem; height:1.2rem; accent-color:var(--success); flex:none; } .title { flex:1; overflow-wrap:anywhere; } .done .title { color:var(--muted); text-decoration:line-through; }
+    .delete, .cancel { background:#fff7ed; color:var(--danger); border:1px solid #fed7aa; } .confirm { display:flex; align-items:center; justify-content:space-between; gap:.7rem; flex:1; padding:.2rem 0; color:#9a3412; } .confirm button { padding:.5rem .65rem; } .confirm .cancel { background:white; } .state { color:var(--muted); text-align:center; padding:2rem 1rem; border-top:1px solid var(--line); }
+    @media (max-width:480px) { main { width:min(100% - 20px,720px); margin:20px auto; } .card { padding:20px; } .todo { align-items:flex-start; } .todo > .delete { padding:.55rem .65rem; } .confirm { align-items:flex-start; flex-direction:column; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card" aria-labelledby="app-title">
+      <h1 id="app-title">Today</h1>
+      <p class="subtitle">A calm place for the things that matter.</p>
+      <form id="create-form" novalidate>
+        <label for="new-title" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">New todo title</label>
+        <input id="new-title" name="title" maxlength="500" placeholder="What needs doing?" autocomplete="off" required>
+        <button id="create-button" type="submit">Add task</button>
+      </form>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <p id="error" role="alert" aria-live="assertive"></p>
+      <ul id="todos" aria-label="Todo list" aria-busy="true"><li class="state">Loading your tasks…</li></ul>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const list = document.querySelector('#todos');
+      const form = document.querySelector('#create-form');
+      const input = document.querySelector('#new-title');
+      const createButton = document.querySelector('#create-button');
+      const feedback = document.querySelector('#feedback');
+      const error = document.querySelector('#error');
+      let todos = [];
+      let loading = true;
+      let creating = false;
+      const pending = new Set();
+      const confirming = new Set();
+
+      function message(text, isError = false) { error.textContent = isError ? text : ''; feedback.textContent = isError ? '' : text; }
+      async function api(url, options) {
+        const response = await fetch(url, options);
+        if (!response.ok) {
+          let detail = `Request failed (${response.status}).`;
+          try { const body = await response.json(); detail = body.error && body.error.message || detail; } catch (_) { /* no JSON error */ }
+          throw new Error(detail);
+        }
+        return response.status === 204 ? null : response.json();
+      }
+      function render() {
+        list.replaceChildren();
+        list.setAttribute('aria-busy', String(loading));
+        if (loading) { list.innerHTML = '<li class="state">Loading your tasks…</li>'; return; }
+        if (!todos.length) { list.innerHTML = '<li class="state">Nothing on your list yet. Add your first task above.</li>'; return; }
+        todos.forEach(todo => {
+          const busy = pending.has(todo.id);
+          const item = document.createElement('li'); item.className = `todo${todo.completed ? ' done' : ''}`;
+          if (confirming.has(todo.id)) {
+            const confirm = document.createElement('div'); confirm.className = 'confirm';
+            const text = document.createElement('span'); text.textContent = 'Delete this task permanently?';
+            const actions = document.createElement('div');
+            const yes = document.createElement('button'); yes.textContent = busy ? 'Deleting…' : 'Delete'; yes.disabled = busy; yes.addEventListener('click', () => remove(todo));
+            const no = document.createElement('button'); no.className = 'cancel'; no.textContent = 'Cancel'; no.disabled = busy; no.addEventListener('click', () => { confirming.delete(todo.id); render(); });
+            actions.append(yes, no); confirm.append(text, actions); item.append(confirm);
+          } else {
+            const toggle = document.createElement('input'); toggle.className = 'toggle'; toggle.type = 'checkbox'; toggle.checked = todo.completed; toggle.disabled = busy; toggle.setAttribute('aria-label', `Mark ${todo.title} as ${todo.completed ? 'incomplete' : 'complete'}`); toggle.addEventListener('change', () => toggleTodo(todo));
+            const title = document.createElement('span'); title.className = 'title'; title.textContent = todo.title;
+            const removeButton = document.createElement('button'); removeButton.className = 'delete'; removeButton.textContent = 'Delete'; removeButton.disabled = busy; removeButton.addEventListener('click', () => { confirming.add(todo.id); render(); });
+            item.append(toggle, title, removeButton);
+          }
+          list.append(item);
+        });
+      }
+      async function load() {
+        loading = true; render(); message('');
+        try { todos = (await api('/api/todos')).data; } catch (err) { message(`Could not load tasks: ${err.message}`, true); }
+        finally { loading = false; render(); }
+      }
+      form.addEventListener('submit', async event => {
+        event.preventDefault(); const title = input.value.trim();
+        if (!title) { message('Please enter a task title before adding it.', true); input.focus(); return; }
+        creating = true; createButton.disabled = true; message('');
+        try { const result = await api('/api/todos', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title}) }); todos.unshift(result.data); input.value = ''; message('Task added.'); }
+        catch (err) { message(`Could not add task: ${err.message}`, true); }
+        finally { creating = false; createButton.disabled = false; render(); }
+      });
+      async function toggleTodo(todo) {
+        pending.add(todo.id); render(); message('');
+        try { const result = await api(`/api/todos/${encodeURIComponent(todo.id)}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({completed: !todo.completed}) }); todos = todos.map(item => item.id === todo.id ? result.data : item); message('Task updated.'); }
+        catch (err) { message(`Could not update task: ${err.message}`, true); }
+        finally { pending.delete(todo.id); render(); }
+      }
+      async function remove(todo) {
+        pending.add(todo.id); render(); message('');
+        try { await api(`/api/todos/${encodeURIComponent(todo.id)}`, {method:'DELETE'}); todos = todos.filter(item => item.id !== todo.id); confirming.delete(todo.id); message('Task deleted.'); }
+        catch (err) { message(`Could not delete task: ${err.message}`, true); }
+        finally { pending.delete(todo.id); render(); }
+      }
+      load();
+    })();
+  </script>
+</body>
+</html>

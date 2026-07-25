@@ -13,6 +13,16 @@ async function createTodo(title = 'Write tests', completed) {
 
 beforeEach(() => store.clear());
 
+describe('GET /', () => {
+  it('serves the todo single-page interface', async () => {
+    const res = await request(app).get('/');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/html/);
+    expect(res.text).toContain('Today');
+    expect(res.text).toContain('create-form');
+  });
+});
+
 describe('GET /health', () => {
   it('reports service health', async () => {
     const res = await request(app).get('/health');
@@ -96,6 +106,39 @@ describe('GET /api/todos/:id', () => {
   });
 });
 
+describe('DELETE /api/todos/:id', () => {
+  it('permanently deletes a todo and makes it unavailable', async () => {
+    const created = await createTodo('Remove me');
+    const deleted = await request(app).delete(`/api/todos/${created.id}`);
+    expect(deleted.status).toBe(204);
+    expect(deleted.text).toBe('');
+
+    const list = await request(app).get('/api/todos');
+    expect(list.body.data.map((todo) => todo.id)).not.toContain(created.id);
+    const missing = await request(app).get(`/api/todos/${created.id}`);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({
+      error: { message: `Todo "${created.id}" not found`, status: 404 },
+    });
+  });
+
+  it('returns the standard 404 payload for unknown and already deleted ids', async () => {
+    const unknown = await request(app).delete('/api/todos/missing');
+    expect(unknown.status).toBe(404);
+    expect(unknown.body).toEqual({
+      error: { message: 'Todo "missing" not found', status: 404 },
+    });
+
+    const created = await createTodo('Delete twice');
+    await request(app).delete(`/api/todos/${created.id}`);
+    const second = await request(app).delete(`/api/todos/${created.id}`);
+    expect(second.status).toBe(404);
+    expect(second.body).toEqual({
+      error: { message: `Todo "${created.id}" not found`, status: 404 },
+    });
+  });
+});
+
 describe('PUT/PATCH /api/todos/:id', () => {
   it('updates the title', async () => {
     const created = await createTodo('Old');
@@ -159,6 +202,14 @@ describe('TodoStore', () => {
     expect(updated.completed).toBe(true);
     expect(updated.title).toBe('Original');
     expect(s.update('missing', { title: 'x' })).toBeNull();
+  });
+
+  it('deletes an existing todo and returns null for a missing id', () => {
+    const todo = s.create({ title: 'Remove me' });
+    expect(s.delete(todo.id)).toEqual(todo);
+    expect(s.get(todo.id)).toBeNull();
+    expect(s.list()).not.toContainEqual(todo);
+    expect(s.delete('missing')).toBeNull();
   });
 
   it('clears all todos', () => {

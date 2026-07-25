@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const path = require('path');
 const { randomUUID } = require('crypto');
 
 // --- Store ---
@@ -27,6 +28,13 @@ class TodoStore {
       updatedAt: now,
     };
     this._todos.set(todo.id, todo);
+    return todo;
+  }
+
+  delete(id) {
+    const todo = this._todos.get(id);
+    if (!todo) return null;
+    this._todos.delete(id);
     return todo;
   }
 
@@ -130,6 +138,12 @@ function createApp() {
   app.put('/api/todos/:id', updateTodo);
   app.patch('/api/todos/:id', updateTodo);
 
+  app.delete('/api/todos/:id', (req, res, next) => {
+    const deleted = store.delete(req.params.id);
+    if (!deleted) return next(new ApiError(404, `Todo "${req.params.id}" not found`));
+    return res.status(204).end();
+  });
+
   function updateTodo(req, res, next) {
     try {
       const updated = store.update(req.params.id, validateUpdate(req.body));
@@ -139,6 +153,8 @@ function createApp() {
       next(err);
     }
   }
+
+  app.use(express.static(path.join(__dirname, 'public')));
 
   app.use((req, res, next) => {
     next(new ApiError(404, `Route ${req.method} ${req.originalUrl} not found`));
