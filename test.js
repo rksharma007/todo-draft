@@ -125,6 +125,56 @@ describe('PUT/PATCH /api/todos/:id', () => {
   });
 });
 
+describe('DELETE /api/todos/:id', () => {
+  it('deletes an existing todo with an empty 204 response body', async () => {
+    const created = await createTodo('Remove me');
+    const res = await request(app).delete(`/api/todos/${created.id}`);
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+  });
+
+  it('removes the todo from list and single-item retrieval', async () => {
+    const removed = await createTodo('Remove me');
+    const retained = await createTodo('Keep me');
+    await request(app).delete(`/api/todos/${removed.id}`).expect(204);
+
+    const list = await request(app).get('/api/todos');
+    expect(list.body.data.map((todo) => todo.id)).not.toContain(removed.id);
+    expect(list.body.data.map((todo) => todo.id)).toContain(retained.id);
+    const single = await request(app).get(`/api/todos/${removed.id}`);
+    expect(single.status).toBe(404);
+  });
+
+  it('returns the established error shape for an unknown id', async () => {
+    const res = await request(app).delete('/api/todos/missing');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      error: { message: 'Todo "missing" not found', status: 404 },
+    });
+  });
+});
+
+describe('static frontend', () => {
+  it('serves the frontend document at the root', async () => {
+    const res = await request(app).get('/');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('new-todo-form');
+    expect(res.text).toContain('/styles.css');
+    expect(res.text).toContain('/app.js');
+  });
+
+  it('serves referenced CSS and JavaScript assets', async () => {
+    const css = await request(app).get('/styles.css');
+    expect(css.status).toBe(200);
+    expect(css.headers['content-type']).toMatch(/text\/css/);
+    const js = await request(app).get('/app.js');
+    expect(js.status).toBe(200);
+    expect(js.headers['content-type']).toMatch(/javascript/);
+    expect(js.text).toContain('loadTodos');
+  });
+});
+
 describe('unknown routes', () => {
   it('returns 404', async () => {
     const res = await request(app).get('/api/unknown');
@@ -159,6 +209,16 @@ describe('TodoStore', () => {
     expect(updated.completed).toBe(true);
     expect(updated.title).toBe('Original');
     expect(s.update('missing', { title: 'x' })).toBeNull();
+  });
+
+  it('deletes an existing todo without affecting other todos', () => {
+    const removed = s.create({ title: 'Remove' });
+    const retained = s.create({ title: 'Keep' });
+    expect(s.delete(removed.id)).toEqual(removed);
+    expect(s.get(removed.id)).toBeNull();
+    expect(s.list().map((todo) => todo.id)).toEqual([retained.id]);
+    expect(s.delete('missing')).toBeNull();
+    expect(s.get(retained.id)).toEqual(retained);
   });
 
   it('clears all todos', () => {
