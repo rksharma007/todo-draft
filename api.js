@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const path = require('path');
 const { randomUUID } = require('crypto');
 
 // --- Store ---
@@ -41,6 +42,13 @@ class TodoStore {
     };
     this._todos.set(id, updated);
     return updated;
+  }
+
+  delete(id) {
+    const todo = this._todos.get(id);
+    if (!todo) return null;
+    this._todos.delete(id);
+    return todo;
   }
 
   clear() {
@@ -103,6 +111,7 @@ function validateUpdate(body = {}) {
 function createApp() {
   const app = express();
   app.use(express.json());
+  app.use(express.static(path.join(__dirname, 'public')));
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok', uptime: process.uptime() });
@@ -129,6 +138,12 @@ function createApp() {
 
   app.put('/api/todos/:id', updateTodo);
   app.patch('/api/todos/:id', updateTodo);
+
+  app.delete('/api/todos/:id', (req, res, next) => {
+    const todo = store.delete(req.params.id);
+    if (!todo) return next(new ApiError(404, `Todo "${req.params.id}" not found`));
+    return res.status(204).end();
+  });
 
   function updateTodo(req, res, next) {
     try {

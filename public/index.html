@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todos</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="app">
+    <h1>Todos</h1>
+    <form id="new-todo-form" novalidate>
+      <label for="new-title">New todo</label>
+      <div class="new-todo-controls">
+        <input id="new-title" name="title" maxlength="500" autocomplete="off" required>
+        <button type="submit">Add</button>
+      </div>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+    <section aria-label="Todo list">
+      <ul id="todo-list" aria-live="polite"></ul>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

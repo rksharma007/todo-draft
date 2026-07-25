@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+body { background: #f5f6f8; color: #1e293b; font-family: system-ui, sans-serif; margin: 0; }
+.app { background: white; border-radius: 8px; box-shadow: 0 2px 8px #0002; margin: 3rem auto; max-width: 42rem; padding: 2rem; }
+h1 { margin-top: 0; }
+.new-todo-controls, .todo-actions { display: flex; gap: .5rem; }
+input { border: 1px solid #94a3b8; border-radius: 4px; font: inherit; padding: .5rem; }
+.new-todo-controls input { flex: 1; }
+button { background: #2563eb; border: 0; border-radius: 4px; color: white; cursor: pointer; font: inherit; padding: .5rem .75rem; }
+button.delete { background: #b91c1c; }
+button:disabled { cursor: wait; opacity: .65; }
+#message { min-height: 1.5rem; }
+#message.error { color: #b91c1c; }
+#message.validation { color: #a16207; }
+#todo-list { list-style: none; margin: 1rem 0 0; padding: 0; }
+.todo { align-items: center; border-top: 1px solid #e2e8f0; display: flex; gap: .75rem; padding: .75rem 0; }
+.todo-title { flex: 1; overflow-wrap: anywhere; }
+.todo.completed .todo-title { color: #64748b; text-decoration: line-through; }
+.state { color: #475569; padding: 1rem 0; }
+.edit-input { flex: 1; }
