@@ -43,6 +43,13 @@ class TodoStore {
     return updated;
   }
 
+  delete(id) {
+    const todo = this._todos.get(id);
+    if (!todo) return null;
+    this._todos.delete(id);
+    return todo;
+  }
+
   clear() {
     this._todos.clear();
   }
@@ -125,6 +132,12 @@ function createApp() {
     const todo = store.get(req.params.id);
     if (!todo) return next(new ApiError(404, `Todo "${req.params.id}" not found`));
     res.json({ data: todo });
+  });
+
+  app.delete('/api/todos/:id', (req, res, next) => {
+    const todo = store.delete(req.params.id);
+    if (!todo) return next(new ApiError(404, `Todo "${req.params.id}" not found`));
+    return res.status(204).send();
   });
 
   app.put('/api/todos/:id', updateTodo);
